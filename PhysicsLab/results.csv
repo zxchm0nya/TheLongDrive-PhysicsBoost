@@ -1,0 +1,7 @@
+version,RESULT,fps,p99_ms,physics_ms,active,asleep,cars,peers
+fixedstock,0,65.95,22.380,7.000,0.0,0,0,2
+fixedstock,1,71.00,22.398,7.332,0.0,0,0,2
+fixedstock,2,74.33,20.936,7.483,0.0,0,0,2
+fixedmod,0,78.18,18.572,5.959,0.0,118,0,2
+fixedmod,1,84.56,18.649,6.234,0.0,118,0,2
+fixedmod,2,84.73,18.584,5.951,0.0,118,0,2

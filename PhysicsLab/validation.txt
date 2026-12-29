@@ -1,0 +1,4 @@
+Matched byte-for-byte outside 10 scripts and their lengths and checksums.
+Unchanged records: 10522
+Original SHA256 4fb6330eb462fd4104775a4f79d497bc94b5de98a08cd4d1f4a69bf1a4e0cbbc
+Physics SHA256 160247232bd5d1b2e45a7fd32706663289b9cdcb5bab960dcf22f9de6af0bee9

@@ -1,0 +1,15 @@
+/*
+!/.gitignore
+!/DriveBoost.gd
+!/override.cfg
+!/README.md
+!/benchmarks.csv
+!/v1.backup
+!/PhysicsLab/
+/PhysicsLab/*
+!/PhysicsLab/*.py
+!/PhysicsLab/*.ps1
+!/PhysicsLab/*.gd
+!/PhysicsLab/*.md
+!/PhysicsLab/*.csv
+!/PhysicsLab/validation.txt

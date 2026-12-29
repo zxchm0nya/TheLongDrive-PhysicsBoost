@@ -47,7 +47,12 @@ func _db_changed() -> bool:
 
 func _db_can_rest(dt: float) -> bool:
 	if _db_napping:
-		if rigid.sleeping and not rigid.freeze and not rigid.has_meta(&"carried_by") and not rigid.has_meta(&"tld_worn"):
+		# Local interaction can change before the next network snapshot.
+		if (rigid.sleeping and not rigid.freeze and _holder_id == 0 and _parked_id == 0
+			and _carrier == null and _parked_saved.is_empty()
+			and not rigid.has_meta(&"carried_by") and not rigid.has_meta(&"tld_worn")
+			and not rigid.has_meta(&"attached_to") and not rigid.has_meta(&"keep_physics")
+			and (not rigid.has_method("_db_vehicle_idle") or rigid.call("_db_vehicle_idle"))):
 			return true
 		_db_wake()
 	_db_probe += dt

@@ -33,6 +33,7 @@ var _db_rot := Quaternion.IDENTITY
 var _db_probe := 0.0
 
 func _db_wake() -> void:
+	_db_probe = 0.0
 	_db_idle = 0.0
 	if not _db_napping:
 		return

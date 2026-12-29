@@ -45,6 +45,11 @@ def windows(lines, visual):
         if line.startswith("WINDOW "):
             _, index, start, count = line.split()
             require(samples is None and int(index) == len(rows), "window order")
+            if rows:
+                previous = rows[-1]
+                # UTC is recorded to milliseconds. Allow rounding at the boundary.
+                require(int(start) + 1 >= previous["start_ms"] + previous["seconds"] * 1000,
+                        "overlapping windows or clock change")
             samples = []
             drawn = False
         elif line.startswith("FRAMES "):
@@ -52,12 +57,15 @@ def windows(lines, visual):
             require(samples is not None and number == index and int(offset) == len(samples), "frame gap")
             samples.extend(map(int, raw.split(",")))
         elif line.startswith("DRAWN "):
-            _, frames, _, steps = line.split()
-            require(samples is not None and steps == count and int(frames) > 0, "no frames drawn")
+            _, frames, label, steps = line.split()
+            require(samples is not None and not drawn and label == "steps" and len(samples) == int(count),
+                    "invalid draw marker")
+            require(steps == count, "step count mismatch")
             drawn = True
         elif line.startswith("RESULT "):
             fields = line.split()
             values = dict(zip(fields[::2], fields[1::2], strict=True))
+            require(len(values) * 2 == len(fields), "duplicate result fields")
             require(samples is not None and drawn and values["RESULT"] == index and
                     len(samples) == int(count), "incomplete frame data")
             require(visual == "solo" or values["peers"] == "2", "lost peer")
@@ -66,12 +74,34 @@ def windows(lines, visual):
                     abs(row["p99_ms"] - float(values["p99_ms"])) < .0011, "frame summary mismatch")
             physics = float(values["physics_ms"])
             require(math.isfinite(physics) and physics >= 0, "invalid physics monitor")
-            row.update(window=int(index), start_ms=int(start), physics_ms=physics,
+            row.update(drawn_frames=int(frames), drawn_fps=int(frames) / row["seconds"],
+                       window=int(index), start_ms=int(start), physics_ms=physics,
                        asleep=int(values["asleep"]), peers=int(values["peers"]))
             rows.append(row)
             samples = None
     require(samples is None and len(rows) == 3, "expected three complete samples")
+    require(all(row["drawn_frames"] > 0 for row in rows), "no frames drawn")
     return rows
+
+
+def handover(host):
+    """Require ordered host-side evidence in addition to the inherited test result."""
+    events = [line for line in host if line.startswith(("HANDOVER ", "FINISH "))]
+    require(len(events) >= 5 and events[-1].startswith("FINISH "), "handover trace incomplete")
+    begin = re.fullmatch(r"HANDOVER begin (\d+) failures 0", events[0])
+    end = re.fullmatch(r"HANDOVER end (\d+) failures 0", events[-2])
+    require(begin and end, "handover boundary missing or failed")
+    previous = int(begin[1])
+    observed_host = transferred = False
+    for line in events[1:-2]:
+        seat = re.fullmatch(r"HANDOVER seats (\d+) ([-SD])([-SD])", line)
+        require(seat and previous <= int(seat[1]) <= int(end[1]), "handover event order")
+        previous = int(seat[1])
+        if seat[2] == "D" and seat[3] != "D":
+            observed_host = True
+        if observed_host and seat[2] != "D" and seat[3] == "D":
+            transferred = True
+    require(transferred, "handover unconfirmed: need host then client driving")
 
 
 def audit(run):
@@ -100,9 +130,7 @@ def audit(run):
     if visual != "solo":
         require("HOST 0" in host, "connection missing")
     if visual in ("drive", "none"):
-        for event in ("begin", "end"):
-            require(any(s.startswith(f"HANDOVER {event} ") and s.endswith(" failures 0") for s in host),
-                    f"handover {event} missing or failed")
+        handover(host)
         if visual == "drive":
             require(any(s.startswith("DRIVE frames ") for s in host), "no driving frames")
     if visual in ("host", "client") and not meta["stock"]:

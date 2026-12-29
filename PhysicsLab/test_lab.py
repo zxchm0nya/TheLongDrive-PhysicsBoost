@@ -82,8 +82,32 @@ class Lab(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "handover"):
             audit(self.a)
         host = self.a / "host.out"
-        host.write_text(host.read_text().replace("FINISH", "HANDOVER begin 123 failures 0\nHANDOVER end 500 failures 0\nFINISH"))
+        template = host.read_text()
+        begin = "HANDOVER begin 123 failures 0"
+        before = "HANDOVER seats 124 D-"
+        after = "HANDOVER seats 300 -D"
+        end = "HANDOVER end 500 failures 0"
+        for trace in ([begin, end], [begin, before, end], [begin, after, end],
+                      [end, before, after, begin], [begin, before, after, end, end],
+                      [begin, before, after.replace("300", "90"), end]):
+            with self.subTest(trace=trace):
+                host.write_text(template.replace("FINISH", "\n".join(trace) + "\nFINISH"))
+                with self.assertRaisesRegex(ValueError, "handover"):
+                    audit(self.a)
+        host.write_text(template.replace("FINISH", "\n".join([begin, before, after, end]) + "\nFINISH"))
         audit(self.a)
+
+    def test_invalid_windows(self):
+        path = self.a / "client.out"
+        text = path.read_text()
+        for source, replacement in [("WINDOW 1 8000", "WINDOW 1 4000"),
+                                    ("DRAWN 700 steps 700", "DRAWN 700 steps 700\nDRAWN 700 steps 700"),
+                                    ("DRAWN 700 steps 700", "DRAWN 700 invalid 700"),
+                                    ("RESULT 0 fps 100", "RESULT 0 fps 1 fps 100")]:
+            with self.subTest(replacement=replacement):
+                path.write_text(text.replace(source, replacement))
+                with self.assertRaises(ValueError):
+                    audit(self.a)
 
     def test_sensor_alignment(self):
         self.update(telemetry=True)

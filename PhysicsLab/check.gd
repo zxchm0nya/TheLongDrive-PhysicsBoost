@@ -88,7 +88,9 @@ func _begin_lab():
 	await _t_tyre_of("car05_full",false)
 	print("HANDOVER begin ", Time.get_ticks_msec(), " failures ", failed.size())
 	_lab_handover = true
+	_lab_record_seats()
 	await _t_car_handover()
+	_lab_record_seats()
 	_lab_handover = false
 	print("HANDOVER end ", Time.get_ticks_msec(), " failures ", failed.size())
 	await _t_car_cargo()
@@ -182,20 +184,23 @@ var _last_us=0
 var _driving_us=0
 var _drive_times=[]
 
+func _lab_record_seats() -> void:
+	var seats := ""
+	for actor in [me(), Net.player_node(_client_peer)]:
+		if not is_instance_valid(actor) or not is_instance_valid(actor.seat):
+			seats += "-"
+		elif is_instance_valid(actor.seat.vehicle) and actor.seat.vehicle.driver() == actor:
+			seats += "D"
+		else:
+			seats += "S"
+	if seats != _lab_seats:
+		print("HANDOVER seats ", Time.get_ticks_msec(), " ", seats)
+		_lab_seats = seats
+
 func _process(dt: float) -> void:
 	super(dt)
 	if _lab_handover:
-		var seats := ""
-		for actor in [me(), Net.player_node(_client_peer)]:
-			if not is_instance_valid(actor) or not is_instance_valid(actor.seat):
-				seats += "-"
-			elif is_instance_valid(actor.seat.vehicle) and actor.seat.vehicle.driver() == actor:
-				seats += "D"
-			else:
-				seats += "S"
-		if seats != _lab_seats:
-			print("HANDOVER seats ", Time.get_ticks_msec(), " ", seats)
-			_lab_seats = seats
+		_lab_record_seats()
 	if not _drive_run:return
 	Engine.max_fps=240
 	var now=Time.get_ticks_usec()

@@ -1,11 +1,16 @@
 """Compile the project test driver against synthetic interfaces and run its frame sampler."""
 from probe import HERE, run
 from textwrap import indent
-from results import windows
+from results import handover, windows
 
 MOCK = """extends Node
 class Vehicle extends RigidBody3D:
-    func driver(): return null
+    var occupant
+    func driver(): return occupant
+class Seat extends RefCounted:
+    var vehicle
+class Actor extends RefCounted:
+    var seat
 class Net:
     const NAME_SETTING = ""
     const PASSWORD_SETTING = ""
@@ -13,7 +18,7 @@ class Net:
     static var entities = {}
     static func add_backend(_b): pass
     static func host(_b): return 0
-    static func player_node(_p): return null
+    static func player_node(_p): return players[2]
     static func is_online(): return true
 class Settings:
     static func set_value(_key, _v): pass
@@ -25,7 +30,7 @@ var _client_peer = 1
 var passed = 0
 var failed = []
 func world(): return self
-func me(): return null
+func me(): return Net.players[1]
 func _run_client(): pass
 func _seconds(_t): pass
 func _wait_for(_cb,_seconds=0.0): return true
@@ -59,6 +64,24 @@ func exercise():
         return
     var lab = mock.Lab.new()
     root.add_child(lab)
+    var vehicle = mock.Base.Vehicle.new()
+    var host = mock.Base.Actor.new()
+    var client = mock.Base.Actor.new()
+    mock.Base.Net.players = {1:host, 2:client}
+    print("HANDOVER begin 0 failures 0")
+    vehicle.occupant = host
+    var seat = mock.Base.Seat.new()
+    seat.vehicle = vehicle
+    host.seat = seat
+    lab._lab_record_seats()
+    host.seat = null
+    lab._lab_record_seats()
+    vehicle.occupant = client
+    client.seat = seat
+    lab._lab_record_seats()
+    print("HANDOVER end ", Time.get_ticks_msec(), " failures 0")
+    print("FINISH synthetic failures []")
+    vehicle.free()
     var camera = Camera3D.new()
     lab.add_child(camera)
     camera.make_current()
@@ -73,6 +96,8 @@ func exercise():
     output = run(script)
     # Headless deliberately cannot pass the rendered-run check.
     lines = output.splitlines()
+    handover(lines)
+    print("PASS synthetic transition host -> empty -> client")
     if any(s.startswith("FAIL ") and s != "FAIL vsync" for s in lines):
         raise RuntimeError([s for s in lines if s.startswith("FAIL ")])
     try:

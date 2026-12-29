@@ -196,16 +196,18 @@ after('	process_physics_priority = -9','	process_priority = -1')
 after('func _carry(dt: float) -> void :','''	if riding.is_empty():
 		return''')
 sub('func _scan(dt: float) -> void :','''var _db_queries: Array[PhysicsShapeQueryParameters3D] = []
+var _db_zone_boxes: Array[BoxShape3D] = []
 var _db_touch := PhysicsShapeQueryParameters3D.new()
 
 func _db_zone(index: int, zone: AABB) -> PhysicsShapeQueryParameters3D:
 	if index == _db_queries.size():
 		var query := PhysicsShapeQueryParameters3D.new()
-		query.shape = BoxShape3D.new()
+		_db_zone_boxes.append(BoxShape3D.new())
+		query.shape = _db_zone_boxes[index]
 		query.collision_mask = Layers.PROPS
 		_db_queries.append(query)
 	var q := _db_queries[index]
-	var box := q.shape as BoxShape3D
+	var box := _db_zone_boxes[index]
 	if box.size != zone.size:
 		box.size = zone.size
 	q.transform = vehicle.global_transform * Transform3D(Basis(), zone.get_center())

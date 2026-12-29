@@ -1,5 +1,5 @@
 from pathlib import Path
-import struct,hashlib,sys
+import struct,hashlib,sys,os
 if not __debug__:
  raise RuntimeError("Run without -O or PYTHONOPTIMIZE: binary checks require assertions")
 SOURCE_SHA256 = "4fb6330eb462fd4104775a4f79d497bc94b5de98a08cd4d1f4a69bf1a4e0cbbc"
@@ -10,7 +10,7 @@ PATCH_PATHS = frozenset("addons/" + name + ".gdc" for name in (
  "alapok_core/core_settings"))
 sys.path.insert(0,"tools/py")
 import zstandard as zstd
-game=Path(r'D:\Game\The Long Drive\TheLongDrive.exe')
+game=Path(os.environ.get('PHYSICSLAB_SOURCE_EXE',r'D:\Game\The Long Drive\TheLongDrive.exe'))
 class Package:
  def __init__(self,path):
   f=self.f=open(path,'rb')

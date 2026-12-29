@@ -25,16 +25,40 @@ def frame_stats(samples):
 
 def sensors(run, start, duration):
     points = [json.loads(line) for line in (run / "sensors.jsonl").read_text(encoding="utf-8-sig").splitlines()]
-    points = [p for p in points if start <= p["unix_ms"] <= p["end_ms"] <= start + duration * 1000]
+    previous = -1
+    for point in points:
+        require(previous < point["unix_ms"] <= point["end_ms"], "telemetry order or clock change")
+        previous = point["end_ms"]
+    points = [p for p in points if start <= p["unix_ms"] and p["end_ms"] <= start + duration * 1000]
     require(points, "no complete telemetry samples inside window")
     data = {"sensor_samples": len(points)}
+    missing = {issue for p in points for issue in p.get("unavailable", [])}
+
+    def readings(values, label):
+        present = [v for v in values if v is not None]
+        require(all(type(v) in (int, float) and math.isfinite(v) and v >= 0 for v in present),
+                f"invalid sensor reading in {label}")
+        if len(present) != len(points):
+            missing.add(label)
+        return present
+
     for key in ("cpu_pct", "gpu_engine_pct", "gpu_dedicated_bytes"):
         keys = sorted(set.union(*(set(p[key]) for p in points)))
-        if not keys or (key == "cpu_pct" and "_Total" not in keys):
-            print(f"WARNING: {key} unavailable or incomplete", file=sys.stderr)
-        data[key] = {k: statistics.mean(p[key][k] for p in points if p[key].get(k) is not None)
-                     for k in keys if any(p[key].get(k) is not None for p in points)}
-    data["process_ram_peak_bytes"] = max(p["process_ram_bytes"] for p in points)
+        if not keys or (key == "cpu_pct" and ("_Total" not in keys or len(keys) < 2)):
+            missing.add(key)
+        data[key] = {}
+        data[key + "_counts"] = {}
+        for k in keys:
+            samples = readings([p[key].get(k) for p in points], key)
+            data[key + "_counts"][k] = len(samples)
+            if samples:
+                data[key][k] = statistics.mean(samples)
+    data["process_ram_peak_bytes"] = max(readings([p["process_ram_bytes"] for p in points], "process RAM"))
+    available = readings([p.get("available_mb") for p in points], "available RAM")
+    data["available_ram_min_mb"] = min(available, default=None)
+    data["sensor_gaps"] = ", ".join(sorted(missing))
+    if missing:
+        print(f"WARNING: incomplete telemetry at {start}: {data['sensor_gaps']}", file=sys.stderr)
     return data
 
 

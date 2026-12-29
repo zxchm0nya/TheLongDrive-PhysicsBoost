@@ -1,4 +1,6 @@
 """Contract tests. All executables, logs, settings and sensor values here are synthetic."""
+from contextlib import redirect_stderr
+from io import StringIO
 import hashlib
 import json
 from pathlib import Path
@@ -113,10 +115,36 @@ class Lab(unittest.TestCase):
         self.update(telemetry=True)
         points = [dict(unix_ms=i, end_ms=i+100, cpu_pct={"_Total": 20, "0": 30},
                        gpu_engine_pct={"3D": 44}, gpu_dedicated_bytes={"0": 1024},
-                       process_ram_bytes=i) for i in (1000, 6990, 8200, 16100)]
+                       process_ram_bytes=i, available_mb=128) for i in (1000, 6990, 8200, 16100)]
         (self.a / "sensors.jsonl").write_text("\n".join(map(json.dumps, points)))
         rows = audit(self.a)[2]
         self.assertEqual([r["process_ram_peak_bytes"] for r in rows], [1000, 8200, 16100])
+
+    def test_sensor_gaps(self):
+        self.update(telemetry=True)
+        points = [dict(unix_ms=i, end_ms=i+50, cpu_pct={"_Total": 25, "0": 32},
+                       gpu_engine_pct={"3D": 0}, gpu_dedicated_bytes={"0": 8000},
+                       process_ram_bytes=500, available_mb=200) for i in (100, 1200, 8100, 16100)]
+        points[1]["cpu_pct"]["0"] = None
+        points[1]["gpu_engine_pct"] = {}
+        points[1]["available_mb"] = None
+        file = self.a / "sensors.jsonl"
+        file.write_text("\n".join(map(json.dumps, points)))
+        with redirect_stderr(StringIO()) as err:
+            rows = audit(self.a)[2]
+        self.assertIn("incomplete telemetry", err.getvalue())
+        self.assertEqual(rows[0]["gpu_engine_pct_counts"], {"3D": 1})
+        self.assertEqual(rows[0]["gpu_engine_pct"]["3D"], 0)
+        self.assertEqual(rows[0]["cpu_pct"]["0"], 32)
+        self.assertIn("available RAM", rows[0]["sensor_gaps"])
+        self.assertEqual(rows[1]["sensor_gaps"], "")
+        file.write_text("\n".join(map(json.dumps, reversed(points))))
+        with self.assertRaisesRegex(ValueError, "telemetry order"):
+            audit(self.a)
+        points[0]["gpu_engine_pct"]["3D"] = float("nan")
+        file.write_text("\n".join(map(json.dumps, points)))
+        with self.assertRaisesRegex(ValueError, "invalid sensor"):
+            audit(self.a)
 
     @unittest.skipUnless(shutil.which("pwsh"), "requires pwsh 7.4+")
     def test_powershell_entry(self):

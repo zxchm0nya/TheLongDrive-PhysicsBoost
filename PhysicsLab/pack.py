@@ -1,5 +1,13 @@
 from pathlib import Path
 import struct,hashlib,sys
+if not __debug__:
+ raise RuntimeError("Run without -O or PYTHONOPTIMIZE: binary checks require assertions")
+SOURCE_SHA256 = "4fb6330eb462fd4104775a4f79d497bc94b5de98a08cd4d1f4a69bf1a4e0cbbc"
+PATCH_PATHS = frozenset("addons/" + name + ".gdc" for name in (
+ "alapok_net/net_body", "alapok_vehicle/vehicle", "alapok_vehicle/vehicle_cargo",
+ "tld_items/tld_cacti", "alapok_save/saves", "alapok_terrain/terrain",
+ "tld_items/tld_crows", "tld_items/tld_physics_range", "tld_items/tld_metal_cursor",
+ "alapok_core/core_settings"))
 sys.path.insert(0,"tools/py")
 import zstandard as zstd
 game=Path(r'D:\Game\The Long Drive\TheLongDrive.exe')
@@ -20,6 +28,7 @@ class Package:
   def u():return int.from_bytes(f.read(4),'little')
   for i in range(u()):
    p=f.read(u()).rstrip(b'\0').decode()
+   assert p not in self.d, "Duplicate record"
    slot=f.tell()
    o,s,h,fl=struct.unpack('<QQ16sI',f.read(36))
    self.d[p]=(self.files+o,s,slot,h,fl)
@@ -30,8 +39,12 @@ class Package:
   assert hashlib.md5(data).digest()==h,p
   return data
 def un(data):
- assert data[:4]==b'GDSC'
- return zstd.ZstdDecompressor().decompress(data[12:]) if data[8:12]!=bytes(4) else data[12:]
+ assert len(data)>=12 and data[:4]==b'GDSC'
+ size=int.from_bytes(data[8:12],"little")
+ if not size:return data[12:]
+ result=zstd.ZstdDecompressor().decompress(data[12:],allow_extra_data=False)
+ assert len(result)==size, "Unexpected bytecode length"
+ return result
 if __name__=="__main__":
  q=Package(game)
  print(q.base,q.files,q.index,q.stop,game.stat().st_size)

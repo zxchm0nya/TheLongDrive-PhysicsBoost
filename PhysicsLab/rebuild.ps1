@@ -18,7 +18,7 @@ $originals = Get-ChildItem modified -Recurse -Filter *.gd | ForEach-Object {
 .\gdre.ps1 '--compile=modified/alapok_net/net_body.gd --compile=modified/alapok_vehicle/vehicle.gd --compile=modified/alapok_vehicle/vehicle_cargo.gd --compile=modified/tld_items/tld_cacti.gd --compile=modified/alapok_save/saves.gd --compile=modified/alapok_terrain/terrain.gd --compile=modified/tld_items/tld_crows.gd --compile=modified/tld_items/tld_physics_range.gd --compile=modified/tld_items/tld_metal_cursor.gd --compile=modified/alapok_core/core_settings.gd --bytecode=ebc36a7 --output=compiled' compiled
 python assemble.py build
 if ($LASTEXITCODE -ne 0) {throw 'Assembly failed'}
-python validate.py | Tee-Object validation.txt
+python validate.py | Tee-Object build/validation.txt
 if ($LASTEXITCODE -ne 0) {throw 'Binary check failed'}
 foreach ($lib in 'libgodotsteam.windows.template_release.x86_64.dll','libwebrtc_native.windows.template_release.x86_64.dll','steam_api64.dll') {
     $from = Join-Path $sourceDir $lib

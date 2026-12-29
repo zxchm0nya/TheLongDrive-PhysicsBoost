@@ -1,5 +1,7 @@
 from pathlib import Path
 import re, difflib
+if not __debug__:
+ raise RuntimeError("Transform matching requires assertions. Disable -O and PYTHONOPTIMIZE.")
 original=Path("src/addons")
 out=Path("modified")
 out.mkdir(exist_ok=True)

@@ -1,11 +1,15 @@
+#requires -Version 7.4
 param([string]$options,[string]$tag="recover")
 $ErrorActionPreference="Stop"
-Set-Location $PSScriptRoot
-$env:APPDATA=$PWD.Path
-$env:LOCALAPPDATA=$PWD.Path
-$p=Start-Process -FilePath "$PWD\tools\gdre_tools.exe" -WindowStyle Hidden -ArgumentList "--headless $options" -RedirectStandardOutput "$tag.log" -RedirectStandardError "$tag.err" -PassThru
+$profileDir=Join-Path $PSScriptRoot 'gdre-profile'
+New-Item -ItemType Directory -Force -Path $profileDir | Out-Null
+$out=Join-Path $PSScriptRoot "$tag.log"
+$err=Join-Path $PSScriptRoot "$tag.err"
+$p=Start-Process -FilePath "$PSScriptRoot/tools/gdre_tools.exe" -WorkingDirectory $PSScriptRoot `
+    -Environment @{APPDATA=$profileDir;LOCALAPPDATA=$profileDir} -ArgumentList "--headless $options" `
+    -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
 if (!$p.WaitForExit(100000)) {$p.Kill();throw 'GDRE timed out'}
-$p.ExitCode
-Get-Content "$tag.log" -Tail 17
-Get-Content "$tag.err" -First 9
+$p.WaitForExit()
+Get-Content -LiteralPath $out -Tail 17
+Get-Content -LiteralPath $err -First 9
 if ($p.ExitCode -ne 0) {throw "GDRE failed with code $($p.ExitCode)"}

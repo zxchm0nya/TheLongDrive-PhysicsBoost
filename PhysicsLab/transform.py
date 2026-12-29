@@ -1,5 +1,7 @@
 from pathlib import Path
 import re, difflib
+if not __debug__:
+ raise RuntimeError("Transform matching requires assertions. Disable -O and PYTHONOPTIMIZE.")
 original=Path("src/addons")
 out=Path("modified")
 out.mkdir(exist_ok=True)
@@ -31,6 +33,7 @@ var _db_rot := Quaternion.IDENTITY
 var _db_probe := 0.0
 
 func _db_wake() -> void:
+	_db_probe = 0.0
 	_db_idle = 0.0
 	if not _db_napping:
 		return
@@ -47,7 +50,12 @@ func _db_changed() -> bool:
 
 func _db_can_rest(dt: float) -> bool:
 	if _db_napping:
-		if rigid.sleeping and not rigid.freeze and not rigid.has_meta(&"carried_by") and not rigid.has_meta(&"tld_worn"):
+		# Local interaction can change before the next network snapshot.
+		if (rigid.sleeping and not rigid.freeze and _holder_id == 0 and _parked_id == 0
+			and _carrier == null and _parked_saved.is_empty()
+			and not rigid.has_meta(&"carried_by") and not rigid.has_meta(&"tld_worn")
+			and not rigid.has_meta(&"attached_to") and not rigid.has_meta(&"keep_physics")
+			and (not rigid.has_method("_db_vehicle_idle") or rigid.call("_db_vehicle_idle"))):
 			return true
 		_db_wake()
 	_db_probe += dt
@@ -191,16 +199,18 @@ after('	process_physics_priority = -9','	process_priority = -1')
 after('func _carry(dt: float) -> void :','''	if riding.is_empty():
 		return''')
 sub('func _scan(dt: float) -> void :','''var _db_queries: Array[PhysicsShapeQueryParameters3D] = []
+var _db_zone_boxes: Array[BoxShape3D] = []
 var _db_touch := PhysicsShapeQueryParameters3D.new()
 
 func _db_zone(index: int, zone: AABB) -> PhysicsShapeQueryParameters3D:
 	if index == _db_queries.size():
 		var query := PhysicsShapeQueryParameters3D.new()
-		query.shape = BoxShape3D.new()
+		_db_zone_boxes.append(BoxShape3D.new())
+		query.shape = _db_zone_boxes[index]
 		query.collision_mask = Layers.PROPS
 		_db_queries.append(query)
 	var q := _db_queries[index]
-	var box := q.shape as BoxShape3D
+	var box := _db_zone_boxes[index]
 	if box.size != zone.size:
 		box.size = zone.size
 	q.transform = vehicle.global_transform * Transform3D(Basis(), zone.get_center())
